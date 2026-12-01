@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getSession } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { roleForEmail, roleForPhone } from '@/lib/roles';
 import LogoutButton from '@/components/LogoutButton';
 import CitizenApp from '@/components/CitizenApp';
 
@@ -9,8 +10,11 @@ export const dynamic = 'force-dynamic';
 
 export default async function Dashboard() {
   const s = await getSession();
-  const user = s && await prisma.user.findUnique({ where: { id: s.sub }, include: { shop: { select: { id: true } } } });
+  let user = s && await prisma.user.findUnique({ where: { id: s.sub }, include: { shop: { select: { id: true } } } });
   if (!user) redirect('/login');
+  // Staff listed in ADMIN_/MUNICIPAL_/WORKER_ EMAILS or PHONES get their role on every visit (email login and OTP login), no re-login needed.
+  const staff = roleForEmail(user.email) || roleForPhone(user.phone);
+  if (staff && user.role !== staff) user = await prisma.user.update({ where: { id: user.id }, data: { role: staff }, include: { shop: { select: { id: true } } } });
   return (
     <div className="portal">
       <header className="top"><Link href="/" className="brand"><span className="mark" />Green Coins</Link>
