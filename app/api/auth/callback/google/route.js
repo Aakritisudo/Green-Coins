@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { signToken, COOKIE } from '@/lib/auth';
+import { roleForEmail, homeForRole } from '@/lib/roles';
 
 export async function GET(req) {
   const origin = process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
@@ -50,6 +51,8 @@ export async function GET(req) {
     }
 
     const { sub: googleId, email, name } = profile;
+    // Only trust the email for staff roles if Google says it is verified.
+    const staffRole = profile.email_verified === false ? null : roleForEmail(email);
 
     let user = await prisma.user.findFirst({
       where: {
@@ -70,6 +73,10 @@ export async function GET(req) {
           },
         });
       }
+      // Staff emails listed in env get their role at sign-in (never demoted automatically).
+      if (staffRole && user.role !== staffRole) {
+        user = await prisma.user.update({ where: { id: user.id }, data: { role: staffRole } });
+      }
     } else {
       user = await prisma.user.create({
         data: {
@@ -78,14 +85,14 @@ export async function GET(req) {
           name: name || (email ? email.split('@')[0] : 'Citizen'),
           city: 'Nawanshahr',
           locality: 'General',
-          role: 'CITIZEN',
+          role: staffRole || 'CITIZEN',
         },
       });
     }
 
     const token = await signToken(user);
 
-    const response = NextResponse.redirect(`${origin}/dashboard`);
+    const response = NextResponse.redirect(`${origin}${homeForRole(user.role)}`);
     response.cookies.set(COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',
