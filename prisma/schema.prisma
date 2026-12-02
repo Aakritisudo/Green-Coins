@@ -52,6 +52,7 @@ model User {
   phone       String?      @unique
   email       String?      @unique
   googleId    String?      @unique
+  passwordHash String?
   name        String
   city        String       @default("Nawanshahr")
   locality    String       @default("General")
