@@ -19,3 +19,18 @@ export function istDays(n = 8) {
   return Array.from({ length: n }, (_, i) => { const d = new Date(Date.now() + i * 864e5); return { value: f.format(d), label: (i === 0 ? 'Today · ' : i === 1 ? 'Tomorrow · ' : '') + l.format(d) }; });
 }
 export const day = d => new Date(d).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' });
+
+// Short "ting" for each coin that lands (Web Audio, no sound file needed). Pitch climbs a little per coin.
+let _ac;
+export function coinTing(step = 1) {
+  try {
+    _ac = _ac || new (window.AudioContext || window.webkitAudioContext)(); if (_ac.state === 'suspended') _ac.resume();
+    const t = _ac.currentTime, base = 1318.5 * Math.pow(1.045, Math.min(step, 12));
+    [base, base * 1.5].forEach((f, i) => {
+      const o = _ac.createOscillator(), g = _ac.createGain(), s = t + i * .05;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.08, s + .01); g.gain.exponentialRampToValueAtTime(.001, s + .25);
+      o.connect(g); g.connect(_ac.destination); o.start(s); o.stop(s + .3);
+    });
+  } catch (e) {}
+}
