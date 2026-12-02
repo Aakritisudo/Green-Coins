@@ -24,7 +24,7 @@ export async function GET(req) {
   const redirectUri = `${origin}/api/auth/callback/google`;
 
   try {
-      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -42,10 +42,9 @@ export async function GET(req) {
       return NextResponse.redirect(`${origin}/login?error=token_exchange_failed`);
     }
 
-   const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
     });
-    
     const profile = await userRes.json();
     if (!profile.sub) {
       return NextResponse.redirect(`${origin}/login?error=profile_fetch_failed`);
@@ -95,7 +94,7 @@ export async function GET(req) {
 
     const token = await signToken(user);
 
-    const response = NextResponse.redirect(`${origin}${homeForRole(user.role)}`);
+    const response = NextResponse.redirect(`${origin}/welcome`);
     response.cookies.set(COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',
