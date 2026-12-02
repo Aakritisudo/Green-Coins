@@ -1,9 +1,14 @@
+
+AuthFlow
+ · JSX
+
+
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import VerifiedScene from './VerifiedScene';
-
+ 
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
@@ -11,16 +16,18 @@ async function post(url, body) {
   return d;
 }
 const EMPTY = Array(6).fill('');
-
+ 
 export default function AuthFlow({ mode }) {
   const isReg = mode === 'register';
   const router = useRouter();
   const [step, setStep] = useState('details');
-  const [f, setF] = useState({ name: '', phone: '', city: '', locality: '', consent: false });
+  const [f, setF] = useState({ name: '', phone: '', email: '', password: '', city: '', locality: '', consent: false });
+  const [method, setMethod] = useState('email'), [showPw, setShowPw] = useState(false);
+  const home = useRef('/dashboard');
   const [digits, setDigits] = useState(EMPTY);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [cool, setCool] = useState(0), [dev, setDev] = useState('');
   const refs = useRef([]);
-
+ 
   const set = k => e => setF(p => ({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   useEffect(() => { if (cool <= 0) return; const t = setTimeout(() => setCool(c => c - 1), 1000); return () => clearTimeout(t); }, [cool]);
   useEffect(() => {
@@ -34,16 +41,32 @@ export default function AuthFlow({ mode }) {
       }
     }
   }, []);
-
+ 
   const phoneOk = /^[6-9]\d{9}$/.test(f.phone);
   const ready = phoneOk && (!isReg || (f.name.trim().length >= 2 && f.city.trim() && f.locality.trim() && f.consent));
-
+ 
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim());
+  const emailReady = emailOk && (isReg ? f.password.length >= 8 : f.password.length > 0) && (!isReg || (f.name.trim().length >= 2 && f.city.trim() && f.locality.trim() && f.consent));
+ 
+  async function emailGo(e) {
+    e && e.preventDefault();
+    if (!emailReady || busy) return;
+    setBusy(true); setErr('');
+    try {
+      const d = await post(isReg ? '/api/auth/register-email' : '/api/auth/login-email',
+        { email: f.email.trim(), password: f.password, name: f.name, city: f.city, locality: f.locality, consent: f.consent });
+      home.current = d.home || '/dashboard';
+      setF(p => ({ ...p, name: d.user?.name || p.name, password: '' }));
+      setStep('success');
+    } catch (x) { if (x.data?.retryAfter) setCool(x.data.retryAfter); setErr(x.message); setBusy(false); }
+  }
+ 
   async function send(e) {
     e && e.preventDefault();
     if (!ready || busy) return;
     setBusy(true); setErr('');
     try {
-      const d = await post('/api/auth/send-otp', { ...f, purpose: mode });
+      const d = await post('/api/auth/send-otp', { name: f.name, phone: f.phone, city: f.city, locality: f.locality, consent: f.consent, purpose: mode });
       setStep('otp'); setCool(d.cooldown || 30); setDev(d.devOtp || ''); setDigits(EMPTY);
       setTimeout(() => refs.current[0]?.focus(), 60);
     } catch (x) { if (x.data?.retryAfter) setCool(x.data.retryAfter); setErr(x.message); }
@@ -74,13 +97,13 @@ export default function AuthFlow({ mode }) {
     setDigits(EMPTY.map((_, k) => t[k] || '')); refs.current[Math.min(t.length, 5)]?.focus();
     if (t.length === 6) verify(t);
   }
-
+ 
   const masked = `+91 ${f.phone.slice(0, 2)}••••••${f.phone.slice(-2)}`;
   const stepper = <div className="steps" aria-hidden><i className="on" /><i className={step === 'otp' ? 'on' : ''} /></div>;
-
-  const goDash = () => { router.replace('/dashboard'); router.refresh(); };
+ 
+  const goDash = () => { router.replace(home.current); router.refresh(); };
   if (step === 'success') return <VerifiedScene name={f.name.trim().split(' ')[0]} onDone={goDash} />;
-
+ 
   if (step === 'otp') return (
     <div className="card">
       {stepper}
@@ -105,13 +128,15 @@ export default function AuthFlow({ mode }) {
       </div>
     </div>
   );
-
+ 
   return (
-    <form className="card" onSubmit={send} noValidate>
-      {stepper}
-      <div className="eyebrow">{isReg ? 'Step 1 of 2' : 'Welcome back'}</div>
-      <h1>{isReg ? 'Create your account' : 'Log in with OTP'}</h1>
-      <p className="sub">{isReg ? 'Register your household to start earning Green Coins. We’ll verify your mobile number with a one-time code.' : 'Enter your registered mobile number and we’ll send you a one-time code.'}</p>
+    <form className="card" onSubmit={method === 'email' ? emailGo : send} noValidate>
+      {method === 'phone' && stepper}
+      <div className="eyebrow">{method === 'phone' && isReg ? 'Step 1 of 2' : isReg ? 'Register' : 'Welcome back'}</div>
+      <h1>{isReg ? 'Create your account' : method === 'email' ? 'Log in' : 'Log in with OTP'}</h1>
+      <p className="sub">{method === 'email'
+        ? (isReg ? 'Register your household to start earning Green Coins with your email and a password.' : 'Log in with your email and password.')
+        : (isReg ? 'Register your household to start earning Green Coins. We’ll verify your mobile number with a one-time code.' : 'Enter your registered mobile number and we’ll send you a one-time code.')}</p>
       {err && <div className="err" role="alert">{err}{cool > 0 ? ` (${cool}s)` : ''}</div>}
       <a
         href="/api/auth/google"
@@ -140,13 +165,41 @@ export default function AuthFlow({ mode }) {
         </svg>
         <span>Continue with Google</span>
       </a>
-
+ 
       <div style={{ display: 'flex', alignItems: 'center', margin: '14px 0 16px', gap: '10px' }}>
         <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }} />
-        <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>or mobile OTP</span>
+        <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>or</span>
         <div style={{ flex: 1, height: '1px', backgroundColor: '#e2e8f0' }} />
       </div>
-
+ 
+      <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 14, background: '#f1f5f9', padding: 4, borderRadius: 10 }}>
+        {[['email', 'Email & password'], ['phone', 'Mobile OTP']].map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={method === k} onClick={() => { setMethod(k); setErr(''); }}
+            style={{ flex: 1, padding: '8px 10px', borderRadius: 8, border: 0, cursor: 'pointer', fontWeight: 600, fontSize: 14,
+              background: method === k ? '#ffffff' : 'transparent', color: method === k ? '#0f172a' : '#64748b',
+              boxShadow: method === k ? '0 1px 2px rgba(0,0,0,.08)' : 'none' }}>{label}</button>
+        ))}
+      </div>
+ 
+      {method === 'email' ? (<>
+        {isReg && <div className="field"><label htmlFor="name">Full name</label><input id="name" type="text" autoComplete="name" value={f.name} onChange={set('name')} placeholder="As on your ID" maxLength={60} /></div>}
+        <div className="field"><label htmlFor="email">Email</label><input id="email" type="email" autoComplete="email" value={f.email} onChange={set('email')} placeholder="you@example.com" maxLength={120} /></div>
+        <div className="field">
+          <label htmlFor="pw" style={{ display: 'flex', justifyContent: 'space-between' }}><span>Password</span><button type="button" className="link" onClick={() => setShowPw(v => !v)}>{showPw ? 'Hide' : 'Show'}</button></label>
+          <input id="pw" type={showPw ? 'text' : 'password'} autoComplete={isReg ? 'new-password' : 'current-password'} value={f.password} onChange={set('password')} placeholder={isReg ? 'At least 8 characters' : 'Your password'} maxLength={128} />
+        </div>
+        {isReg && <>
+          <div className="two">
+            <div className="field"><label htmlFor="city">City</label><input id="city" type="text" autoComplete="address-level2" value={f.city} onChange={set('city')} maxLength={60} /></div>
+            <div className="field"><label htmlFor="loc">Mohalla / locality</label><input id="loc" type="text" value={f.locality} onChange={set('locality')} maxLength={80} /></div>
+          </div>
+          <label className="check"><input type="checkbox" checked={f.consent} onChange={set('consent')} />
+            <span>I agree to the Green Coins program rules, including verified-photo contributions and daily limits.</span></label>
+        </>}
+        <button className="btn full" type="submit" disabled={!emailReady || busy} style={{ marginTop: isReg ? 0 : 10 }}>{busy ? <span className="spin" /> : null}{isReg ? 'Create account' : 'Log in'}</button>
+        {!isReg && <p className="sub" style={{ marginTop: 12, fontSize: 13 }}>Registered with Google or mobile number? Use those options instead.</p>}
+      </>) : (<>
+ 
       {isReg && <div className="field"><label htmlFor="name">Full name</label><input id="name" type="text" autoComplete="name" value={f.name} onChange={set('name')} placeholder="As on your ID" maxLength={60} /></div>}
       <div className="field"><label htmlFor="phone">Mobile number</label>
         <div className="phone"><span>+91</span>
@@ -161,7 +214,9 @@ export default function AuthFlow({ mode }) {
           <span>I agree to the Green Coins program rules, including verified-photo contributions and daily limits.</span></label>
       </>}
       <button className="btn full" type="submit" disabled={!ready || busy} style={{ marginTop: isReg ? 0 : 10 }}>{busy ? <span className="spin" /> : null}Send OTP</button>
+      </>)}
       <div className="foot">{isReg ? <>Already registered? <Link href="/login">Log in</Link></> : <>New to Green Coins? <Link href="/register">Create an account</Link></>}</div>
     </form>
   );
 }
+ 
