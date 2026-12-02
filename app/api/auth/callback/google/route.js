@@ -69,6 +69,8 @@ export async function GET(req) {
           where: { id: user.id },
           data: {
             googleId,
+            // Google has verified this email, so drop any password set by someone else without verification.
+            ...(!user.googleId ? { passwordHash: null } : {}),
             ...(email && !user.email ? { email } : {}),
           },
         });
