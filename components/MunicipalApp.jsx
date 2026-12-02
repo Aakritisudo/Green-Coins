@@ -37,6 +37,30 @@ function Overview() {
   </>);
 }
 
+function WorkersPanel({ workers, reload }) {
+  const [id, setId] = useState(''), [err, setErr] = useState(''), [ok, setOk] = useState(''), [busy, setBusy] = useState(false);
+  async function run(body, msg) {
+    setBusy(true); setErr(''); setOk('');
+    try { const d = await post('/api/municipal/workers', body); setOk(msg(d)); setId(''); reload(); } catch (e) { setErr(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div className="box" style={{ marginBottom: 16 }}>
+      <h3 className="step" style={{ marginTop: 0 }}>Collection workers ({workers.length})</h3>
+      {err && <div className="err">{err}</div>}{ok && <div className="okmsg">{ok}</div>}
+      {workers.length === 0 ? <p className="sub">No workers yet. Add one below.</p> : (
+        <ul className="list">{workers.map(w => (
+          <li key={w.id}><div><b>{w.name}</b><small>{w.phone || 'Google account'} · {w.open} open</small></div>
+            <button className="btn small line" disabled={busy} onClick={() => { if (confirm(`Remove ${w.name} as a worker?`)) run({ action: 'remove', workerId: w.id }, () => 'Worker removed'); }}>Remove</button></li>))}</ul>)}
+      <div className="field" style={{ marginTop: 14 }}>
+        <label htmlFor="wid">Add a worker: email or mobile number of someone who has already signed in</label>
+        <input id="wid" type="text" value={id} placeholder="worker@gmail.com or 9876543210" onChange={e => setId(e.target.value)} />
+      </div>
+      <button className="btn small" disabled={busy || id.trim().length < 5} onClick={() => run({ identifier: id }, d => d.already ? `${d.name} is already a worker` : `${d.name} is now a collection worker`)}>Add as worker</button>
+    </div>
+  );
+}
+
 function Pickups() {
   const [view, setView] = useState('open'), [items, setItems] = useState(null), [workers, setWorkers] = useState([]), [pick, setPick] = useState({}), [err, setErr] = useState(''), [ok, setOk] = useState('');
   const load = useCallback(() => { api(`/api/municipal/pickups?view=${view}`).then(d => setItems(d.items)).catch(e => setErr(e.message)); api('/api/municipal/workers').then(d => setWorkers(d.workers)).catch(() => {}); }, [view]);
@@ -46,7 +70,7 @@ function Pickups() {
   return (<>
     <div className="tabs" style={{ margin: '0 0 14px' }}>{views.map(([k, l]) => <button key={k} className={'tab' + (view === k ? ' on' : '')} onClick={() => setView(k)}>{l}</button>)}</div>
     {err && <div className="err">{err}</div>}{ok && <div className="okmsg">{ok}</div>}
-    {view === 'open' && workers.length === 0 && <div className="dev">No collection workers yet. Add their phone numbers to <code>WORKER_PHONES</code>; they become workers when they sign in.</div>}
+    {view === 'open' && <WorkersPanel workers={workers} reload={load} />}
     {!items ? <p className="sub">Loading…</p> : items.length === 0 ? <p className="sub">Nothing here.</p> : (
       <ul className="list">{items.map(p => (
         <li key={p.id}>
