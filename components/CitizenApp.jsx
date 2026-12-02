@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { CATEGORIES } from '@/lib/config';
 import { api, when, shrink, istDays, day } from './ui';
+import CoinBurst from './CoinBurst';
 
 const Meter = ({ label, v, max }) => (
   <div className="meter"><div className="mt"><span>{label}</span><b>{v}/{max}</b></div><i><u style={{ width: Math.min(100, (v / max) * 100) + '%' }} /></i></div>
@@ -163,10 +164,23 @@ function Impact() {
 
 export default function CitizenApp({ initialCoins }) {
   const [tab, setTab] = useState('earn'), [coins, setCoins] = useState(initialCoins);
+  const [shown, setShown] = useState(initialCoins), [burst, setBurst] = useState(null);
+  const big = useRef(null), prev = useRef(initialCoins);
+
+  // When the balance goes up (photo approved / pickup verified), play the coin animation.
+  useEffect(() => {
+    const gain = coins - prev.current; prev.current = coins;
+    if (gain <= 0) { setShown(coins); return; }
+    setBurst({ from: coins - gain, gain });
+    const t = setTimeout(() => setShown(coins), 3000); // safety net
+    return () => clearTimeout(t);
+  }, [coins]);
+
   const tabs = [['earn', 'Earn'], ['pickup', 'Pickup'], ['wallet', 'Wallet'], ['redeem', 'Spend'], ['impact', 'Community']];
   return (
     <>
-      <div className="box balance"><h3>Green Coins balance</h3><div className="big">{coins}<small>coins</small></div></div>
+      <div className="box balance"><h3>Green Coins balance</h3><div className="big" ref={big}>{shown}<small>coins</small></div></div>
+      <CoinBurst burst={burst} targetRef={big} onLand={p => burst && setShown(burst.from + Math.round(burst.gain * p))} />
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
       {tab === 'earn' && <Earn onBalance={setCoins} />}
       {tab === 'pickup' && <Pickup onBalance={setCoins} />}
