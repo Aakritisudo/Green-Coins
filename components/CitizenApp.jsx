@@ -106,6 +106,9 @@ const Track = ({ s }) => {
 
 function Pickup({ onBalance }) {
   const [items, setItems] = useState(null), [rules, setRules] = useState(null), [err, setErr] = useState(''), [ok, setOk] = useState(''), [busy, setBusy] = useState('');
+  const msgRef = useRef(null);
+  // The message banner sits at the top of the tab; bring it into view so errors (e.g. on Cancel) are never missed.
+  useEffect(() => { if ((err || ok) && msgRef.current) msgRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [err, ok]);
   const days = istDays(8);
   const [f, setF] = useState({ category: '', estKg: '', day: days[1].value, note: '' });
   const load = useCallback(() => api('/api/pickups').then(d => { setItems(d.items); setRules(d.rules); }).catch(e => setErr(e.message)), []);
@@ -122,7 +125,7 @@ function Pickup({ onBalance }) {
   const valid = f.category && Number(f.estKg) >= (rules?.minKg || 0.2) && Number(f.estKg) <= (rules?.maxKg || 25);
   return (
     <>
-      {err && <div className="err">{err}</div>}{ok && <div className="okmsg">{ok}</div>}
+      <div ref={msgRef}>{err && <div className="err">{err}</div>}{ok && <div className="okmsg">{ok}</div>}</div>
       <h3 className="step">Request a doorstep pickup</h3>
       <div className="cats">{Object.entries(CATEGORIES).map(([k, c]) => <button key={k} className={'cat' + (f.category === k ? ' on' : '')} onClick={() => setF({ ...f, category: k })}><b>{c.label}</b><span>{c.hint}</span><em>{rules?.coinsPerKg?.[k]}/kg</em></button>)}</div>
       <div className="two" style={{ margin: '14px 0' }}>
