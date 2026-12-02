@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import VerifiedScene from './VerifiedScene';
+import VerifiedScene, { preloadThree } from './VerifiedScene';
  
 async function post(url, body) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -27,6 +27,8 @@ export default function AuthFlow({ mode }) {
   const refs = useRef([]);
  
   const set = k => e => setF(p => ({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  // Warm up three.js while the user types, so the verified scene appears instantly afterwards.
+  useEffect(() => { const go = () => preloadThree().catch(() => {}); const id = window.requestIdleCallback ? requestIdleCallback(go, { timeout: 2000 }) : setTimeout(go, 800); return () => { window.cancelIdleCallback ? cancelIdleCallback(id) : clearTimeout(id); }; }, []);
   useEffect(() => { if (cool <= 0) return; const t = setTimeout(() => setCool(c => c - 1), 1000); return () => clearTimeout(t); }, [cool]);
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -99,7 +101,7 @@ export default function AuthFlow({ mode }) {
   const masked = `+91 ${f.phone.slice(0, 2)}••••••${f.phone.slice(-2)}`;
   const stepper = <div className="steps" aria-hidden><i className="on" /><i className={step === 'otp' ? 'on' : ''} /></div>;
  
-  const goDash = () => { router.replace(home.current); router.refresh(); };
+  const goDash = () => { router.replace(home.current); };
   if (step === 'success') return <VerifiedScene name={f.name.trim().split(' ')[0]} onDone={goDash} />;
  
   if (step === 'otp') return (
